@@ -13,7 +13,7 @@
 
     <p id="needlogin" hidden>
         You need to be signed in to post.
-        <a href="login.html">Log in</a> or <a href="signup.html">Sign up</a>
+        <a href="login.html">Log in</a> or <a href="signup.html">Sign up</a>.
     </p>
 
     <form id="postform" hidden>
@@ -26,6 +26,10 @@
         <p>
             <label for="body">Post</label><br>
             <textarea id="body" rows="8" cols="50" maxlength="5000" required></textarea>
+        </p>
+        <p>
+            <label for="images">Images (.jpg, .jpeg, .gif, .png)</label><br>
+            <input type="file" id="images" accept=".jpg,.jpeg,.gif,.png,image/jpeg,image/gif,image/png" multiple>
         </p>
 
         <fieldset>
@@ -50,19 +54,14 @@
     <p><a href="index.html">Go to index</a></p>
 
     <script>
-        // DEMO ONLY: the group list and the saved posts live in this browser
-        // (localStorage). Replace GROUPS and the save step with server data later.
-        // Private-group membership isn't checked yet, anyone signed in can post to any group.
-        var GROUPS = [
-            { name: "forum1", type: "public" },
-            { name: "forum2", type: "public" },
-            { name: "group1", type: "private" }
-        ];
+        // DEMO ONLY: forums, groups and posts live in this browser (localStorage).
+        // GROUPS is every place this user can post to: all forums, plus the groups they've joined.
+        var GROUPS = [];
 
         var user = getCurrentUser();
         var form = document.getElementById("postform");
         var targetsInput = document.getElementById("targets");
-        var msg = document.getElementById("formmsg");
+        var msg = document.getElementById("formmsg");\n        var imageInput = document.getElementById("images");
 
         function findGroup(name) {
             return GROUPS.find(function (g) { return g.name.toLowerCase() === name.toLowerCase(); });
@@ -113,6 +112,15 @@
         }
 
         function renderGroups() {
+            if (!GROUPS.some(function (g) { return g.type === "private"; })) {
+                var none = document.createElement("small");
+                none.textContent = "You haven't joined any groups yet. ";
+                var link = document.createElement("a");
+                link.href = "rooms.html";
+                link.textContent = "Join or create one";
+                none.appendChild(link);
+                document.getElementById("privategroups").appendChild(none);
+            }
             GROUPS.forEach(function (group) {
                 var box = document.createElement("input");
                 box.type = "checkbox";
@@ -136,8 +144,20 @@
         } else {
             form.hidden = false;
             document.getElementById("author").textContent = user;
+            GROUPS = loadForums().map(function (f) {
+                return { name: f.name, type: "public" };
+            }).concat(groupsOf(user).map(function (g) {
+                return { name: g.name, type: "private" };
+            }));
             renderGroups();
             targetsInput.addEventListener("input", syncBoxesFromText);
+
+            // forum.html and group.html link here with ?to=name to pre-fill the destination
+            var preset = new URLSearchParams(window.location.search).get("to");
+            if (preset && findGroup(preset)) {
+                targetsInput.value = "[" + findGroup(preset).name + "]";
+                syncBoxesFromText();
+            }
 
             form.addEventListener("submit", function (e) {
                 e.preventDefault();
@@ -158,21 +178,41 @@
                     return { name: g.name, type: g.type };
                 });
 
-                var saved = addPost({
-                    author: user,
-                    title: document.getElementById("title").value.trim(),
-                    body: document.getElementById("body").value.trim(),
-                    groups: groups
+                var selectedImages = Array.from(imageInput.files || []);
+                var allowed = selectedImages.every(function (file) {
+                    return /\\.(jpe?g|gif|png)$/i.test(file.name) &&
+                        ["image/jpeg", "image/gif", "image/png"].indexOf(file.type) !== -1;
                 });
-                if (!saved) {
-                    msg.textContent = "Couldn't save the post in this browser.";
+                if (!allowed) {
+                    msg.textContent = "Please select only .jpg, .jpeg, .gif, or .png images.";
                     return;
                 }
-
-                form.reset();
+                Promise.all(selectedImages.map(function (file) {
+                    return new Promise(function (resolve, reject) {
+                        var reader = new FileReader();
+                        reader.onload = function () { resolve(reader.result); };
+                        reader.onerror = reject;
+                        reader.readAsDataURL(file);
+                    });
+                })).then(function (images) {
+                    var saved = addPost({
+                        author: user,
+                        title: document.getElementById("title").value.trim(),
+                        body: document.getElementById("body").value.trim(),
+                        groups: groups,
+                        images: images
+                    });
+                    if (!saved.ok) {
+                        msg.textContent = saved.error;
+                        return;
+                    }
+                    form.reset();
                 msg.textContent = "Posted to " + groups.map(function (g) {
                     return g.name + " (" + g.type + ")";
                 }).join(", ") + ".";
+                }).catch(function () {
+                    msg.textContent = "Couldn't read the selected image(s).";
+                });
             });
         }
     </script>

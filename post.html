@@ -13,7 +13,7 @@
 
     <p id="needlogin" hidden>
         You need to be signed in to post.
-        <a href="login.html">Log in</a> or <a href="signup.html">Sign up</a>
+        <a href="login.html">Log in</a> or <a href="signup.html">Sign up</a>.
     </p>
 
     <form id="postform" hidden>
@@ -50,14 +50,9 @@
     <p><a href="index.html">Go to index</a></p>
 
     <script>
-        // DEMO ONLY: the group list and the saved posts live in this browser
-        // (localStorage). Replace GROUPS and the save step with server data later.
-        // Private-group membership isn't checked yet, anyone signed in can post to any group.
-        var GROUPS = [
-            { name: "forum1", type: "public" },
-            { name: "forum2", type: "public" },
-            { name: "group1", type: "private" }
-        ];
+        // DEMO ONLY: forums, groups and posts live in this browser (localStorage).
+        // GROUPS is every place this user can post to: all forums, plus the groups they've joined.
+        var GROUPS = [];
 
         var user = getCurrentUser();
         var form = document.getElementById("postform");
@@ -113,6 +108,15 @@
         }
 
         function renderGroups() {
+            if (!GROUPS.some(function (g) { return g.type === "private"; })) {
+                var none = document.createElement("small");
+                none.textContent = "You haven't joined any groups yet. ";
+                var link = document.createElement("a");
+                link.href = "rooms.html";
+                link.textContent = "Join or create one";
+                none.appendChild(link);
+                document.getElementById("privategroups").appendChild(none);
+            }
             GROUPS.forEach(function (group) {
                 var box = document.createElement("input");
                 box.type = "checkbox";
@@ -136,8 +140,20 @@
         } else {
             form.hidden = false;
             document.getElementById("author").textContent = user;
+            GROUPS = loadForums().map(function (f) {
+                return { name: f.name, type: "public" };
+            }).concat(groupsOf(user).map(function (g) {
+                return { name: g.name, type: "private" };
+            }));
             renderGroups();
             targetsInput.addEventListener("input", syncBoxesFromText);
+
+            // forum.html and group.html link here with ?to=name to pre-fill the destination
+            var preset = new URLSearchParams(window.location.search).get("to");
+            if (preset && findGroup(preset)) {
+                targetsInput.value = "[" + findGroup(preset).name + "]";
+                syncBoxesFromText();
+            }
 
             form.addEventListener("submit", function (e) {
                 e.preventDefault();
@@ -164,8 +180,8 @@
                     body: document.getElementById("body").value.trim(),
                     groups: groups
                 });
-                if (!saved) {
-                    msg.textContent = "Couldn't save the post in this browser.";
+                if (!saved.ok) {
+                    msg.textContent = saved.error;
                     return;
                 }
 

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="indexstyle.css">
+    <script src="auth.js"></script>
+    <script src="site.js"></script>
+    <title>Group - garcom</title>
+</head>
+<body>
+    <h1 id="heading">Group</h1>
+    <p><a href="index.html">Go to index</a></p>
+
+    <p id="notice"></p>
+    <p id="postlink" hidden><a id="postlinka" href="post.html">Post in this group</a></p>
+    <div id="posts"></div>
+
+    <script>
+        (function () {
+            var name = new URLSearchParams(window.location.search).get("name") || "";
+
+            function render() {
+                var notice = document.getElementById("notice");
+                var posts = document.getElementById("posts");
+                var postLink = document.getElementById("postlink");
+                posts.textContent = "";
+                postLink.hidden = true;
+                notice.textContent = "";
+
+                var me = getCurrentUser();
+                var group = getGroup(name);
+
+                // Same message whether the group doesn't exist or you're not in it,
+                // so this page doesn't reveal which private groups exist.
+                if (!me || !group || !isMember(group, me)) {
+                    document.getElementById("heading").textContent = "Group";
+                    notice.textContent = "";
+                    notice.appendChild(document.createTextNode(
+                        me ? "You're not in a group by that name. " : "Log in to see your groups. "));
+                    var link = document.createElement("a");
+                    link.href = me ? "rooms.html" : "login.html";
+                    link.textContent = me ? "Join or create a group" : "Log in";
+                    notice.appendChild(link);
+                    return;
+                }
+
+                document.getElementById("heading").textContent = group.name + " (private group)";
+                document.title = group.name + " - garcom";
+                postLink.hidden = false;
+                document.getElementById("postlinka").href = "post.html?to=" + encodeURIComponent(group.name);
+
+                var list = loadPosts().filter(function (post) {
+                    return post.groups.some(function (g) {
+                        return g.type === "private" && g.name.toLowerCase() === group.name.toLowerCase();
+                    });
+                }).reverse();
+                if (!list.length) {
+                    var empty = document.createElement("p");
+                    empty.textContent = "No posts yet...";
+                    posts.appendChild(empty);
+                }
+                list.forEach(function (post) {
+                    posts.appendChild(buildPostElement(post, me, render));
+                });
+            }
+
+            document.addEventListener("garcom:changed", render);
+            document.addEventListener("garcom:flush", render);
+            render();
+        })();
+    </script>
+</body>
+</html>

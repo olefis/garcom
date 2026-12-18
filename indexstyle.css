@@ -15,13 +15,48 @@
     margin: 8px 0;
 }
 
-.likebtn {
+.likebtn,
+.wide {
     width: auto;
     padding: 0 10px;
 }
 
-button {
-    width: auto;
-    height: 30px;
+.terminal {
+    background: #111;
+    color: #ddd;
+    font-family: monospace;
+    padding: 8px 12px;
+    margin: 8px 0;
+    max-width: 640px;
 }
 
+.termtitle {
+    color: #8f8;
+    margin-bottom: 4px;
+}
+
+.termlog {
+    margin: 0 0 8px;
+    max-height: 160px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+}
+
+.terminput {
+    width: 70%;
+    background: #000;
+    color: #ddd;
+    border: 1px solid #555;
+    font-family: monospace;
+}
+
+.terminal small {
+    display: block;
+    margin-top: 6px;
+    color: #999;
+}
+
+button {
+    width: 65px;
+    height: 30px;
+}

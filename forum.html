@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="indexstyle.css">
+    <script src="auth.js"></script>
+    <script src="site.js"></script>
+    <title>Forum - garcom</title>
+</head>
+<body>
+    <h1 id="heading">Forum</h1>
+    <p><a href="index.html">Go to index</a></p>
+
+    <div id="terminal" hidden></div>
+
+    <p id="notice"></p>
+    <p id="postlink" hidden><a id="postlinka" href="post.html">Post in this forum</a></p>
+    <div id="posts"></div>
+
+    <script>
+        (function () {
+            var name = new URLSearchParams(window.location.search).get("name") || "";
+
+            function render() {
+                var forum = getForum(name);
+                var notice = document.getElementById("notice");
+                var posts = document.getElementById("posts");
+                var postLink = document.getElementById("postlink");
+                posts.textContent = "";
+                postLink.hidden = true;
+                notice.textContent = "";
+
+                if (!forum) {
+                    document.getElementById("heading").textContent = "Forum not found";
+                    notice.textContent = "There is no forum by that name.";
+                    return;
+                }
+                document.getElementById("heading").textContent = forum.name;
+                document.title = forum.name + " - garcom";
+
+                var me = getCurrentUser();
+                if (me && isBanned(me, forum.name)) {
+                    notice.textContent = "You're banned from this forum.";
+                } else if (me) {
+                    postLink.hidden = false;
+                    document.getElementById("postlinka").href = "post.html?to=" + encodeURIComponent(forum.name);
+                } else {
+                    notice.textContent = "Log in to post or like.";
+                }
+
+                var list = loadPosts().filter(function (post) {
+                    return post.groups.some(function (g) {
+                        return g.type === "public" && g.name.toLowerCase() === forum.name.toLowerCase();
+                    });
+                }).reverse();
+                if (!list.length) {
+                    var empty = document.createElement("p");
+                    empty.textContent = "No posts yet...";
+                    posts.appendChild(empty);
+                }
+                list.forEach(function (post) {
+                    posts.appendChild(buildPostElement(post, me, render));
+                });
+            }
+
+            function renderAll() {
+                render();
+                var forum = getForum(name);
+                mountTerminal(document.getElementById("terminal"), forum ? forum.name : null);
+            }
+
+            // after a command, refresh the posts but keep the terminal log
+            document.addEventListener("garcom:changed", render);
+            document.addEventListener("garcom:flush", renderAll);
+            renderAll();
+        })();
+    </script>
+</body>
+</html>

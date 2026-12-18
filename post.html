@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="indexstyle.css">
+    <script src="auth.js"></script>
+    <script src="site.js"></script>
+    <title>New post - garcom</title>
+</head>
+<body>
+    <h1>New post</h1>
+
+    <p id="needlogin" hidden>
+        You need to be signed in to post.
+        <a href="login.html">Log in</a> or <a href="signup.html">Sign up</a>
+    </p>
+
+    <form id="postform" hidden>
+        <p>Posting as <strong id="author"></strong></p>
+
+        <p>
+            <label for="title">Title</label><br>
+            <input type="text" id="title" maxlength="120" size="50" required>
+        </p>
+        <p>
+            <label for="body">Post</label><br>
+            <textarea id="body" rows="8" cols="50" maxlength="5000" required></textarea>
+        </p>
+
+        <fieldset>
+            <legend>Public forums</legend>
+            <div id="publicgroups"></div>
+        </fieldset>
+        <fieldset>
+            <legend>Private groups</legend>
+            <div id="privategroups"></div>
+        </fieldset>
+
+        <p>
+            <label for="targets">Or type where to post it</label><br>
+            <input type="text" id="targets" size="50" placeholder="[forum1, forum2, group1]" autocomplete="off"><br>
+            <small>Group names separated by commas, in square brackets. This box and the checkboxes above stay in sync.</small>
+        </p>
+
+        <p id="formmsg" role="alert"></p>
+        <button type="submit">Post</button>
+    </form>
+
+    <p><a href="index.html">Go to index</a></p>
+
+    <script>
+        // DEMO ONLY: the group list and the saved posts live in this browser
+        // (localStorage). Replace GROUPS and the save step with server data later.
+        // Private-group membership isn't checked yet, anyone signed in can post to any group.
+        var GROUPS = [
+            { name: "forum1", type: "public" },
+            { name: "forum2", type: "public" },
+            { name: "group1", type: "private" }
+        ];
+
+        var user = getCurrentUser();
+        var form = document.getElementById("postform");
+        var targetsInput = document.getElementById("targets");
+        var msg = document.getElementById("formmsg");
+
+        function findGroup(name) {
+            return GROUPS.find(function (g) { return g.name.toLowerCase() === name.toLowerCase(); });
+        }
+
+        // "[forum1, forum2, group1]" (brackets optional) -> ["forum1", "forum2", "group1"]
+        function parseTargets(text) {
+            text = text.trim();
+            if (text.charAt(0) === "[") text = text.slice(1);
+            if (text.charAt(text.length - 1) === "]") text = text.slice(0, -1);
+            var seen = {};
+            var names = [];
+            text.split(",").forEach(function (part) {
+                var name = part.trim();
+                if (name && !seen[name.toLowerCase()]) {
+                    seen[name.toLowerCase()] = true;
+                    names.push(name);
+                }
+            });
+            return names;
+        }
+
+        function checkboxes() {
+            return document.querySelectorAll("#postform input[type=checkbox]");
+        }
+
+        function syncBoxesFromText() {
+            var typed = parseTargets(targetsInput.value).map(function (n) { return n.toLowerCase(); });
+            checkboxes().forEach(function (box) {
+                box.checked = typed.indexOf(box.value.toLowerCase()) !== -1;
+            });
+        }
+
+        function syncTextFromBoxes() {
+            var checked = {};
+            checkboxes().forEach(function (box) {
+                if (box.checked) checked[box.value.toLowerCase()] = box.value;
+            });
+            // keep what was typed (including names we don't know yet), minus unchecked known groups
+            var names = parseTargets(targetsInput.value).filter(function (n) {
+                return !findGroup(n) || checked[n.toLowerCase()];
+            });
+            var have = names.map(function (n) { return n.toLowerCase(); });
+            Object.keys(checked).forEach(function (key) {
+                if (have.indexOf(key) === -1) names.push(checked[key]);
+            });
+            targetsInput.value = names.length ? "[" + names.join(", ") + "]" : "";
+        }
+
+        function renderGroups() {
+            GROUPS.forEach(function (group) {
+                var box = document.createElement("input");
+                box.type = "checkbox";
+                box.value = group.name;
+                box.id = "group-" + group.name;
+                box.addEventListener("change", syncTextFromBoxes);
+
+                var label = document.createElement("label");
+                label.htmlFor = box.id;
+                label.textContent = " " + group.name;
+
+                var row = document.createElement("div");
+                row.appendChild(box);
+                row.appendChild(label);
+                document.getElementById(group.type === "private" ? "privategroups" : "publicgroups").appendChild(row);
+            });
+        }
+
+        if (!user) {
+            document.getElementById("needlogin").hidden = false;
+        } else {
+            form.hidden = false;
+            document.getElementById("author").textContent = user;
+            renderGroups();
+            targetsInput.addEventListener("input", syncBoxesFromText);
+
+            form.addEventListener("submit", function (e) {
+                e.preventDefault();
+                msg.textContent = "";
+
+                var names = parseTargets(targetsInput.value);
+                if (!names.length) {
+                    msg.textContent = "Pick or type at least one group.";
+                    return;
+                }
+                var unknown = names.filter(function (n) { return !findGroup(n); });
+                if (unknown.length) {
+                    msg.textContent = "Unknown group(s): " + unknown.join(", ") + ".";
+                    return;
+                }
+                var groups = names.map(function (n) {
+                    var g = findGroup(n);
+                    return { name: g.name, type: g.type };
+                });
+
+                var saved = addPost({
+                    author: user,
+                    title: document.getElementById("title").value.trim(),
+                    body: document.getElementById("body").value.trim(),
+                    groups: groups
+                });
+                if (!saved) {
+                    msg.textContent = "Couldn't save the post in this browser.";
+                    return;
+                }
+
+                form.reset();
+                msg.textContent = "Posted to " + groups.map(function (g) {
+                    return g.name + " (" + g.type + ")";
+                }).join(", ") + ".";
+            });
+        }
+    </script>
+</body>
+</html>

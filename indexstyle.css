@@ -1,0 +1,27 @@
+#flushtimer {
+    position: fixed;
+    top: 8px;
+    right: 8px;
+    z-index: 10;
+    padding: 4px 8px;
+    border: 1px solid #999;
+    background: #fff;
+    font: 14px monospace;
+}
+
+.post {
+    border: 1px solid #ccc;
+    padding: 8px 12px;
+    margin: 8px 0;
+}
+
+.likebtn {
+    width: auto;
+    padding: 0 10px;
+}
+
+button {
+    width: auto;
+    height: 30px;
+}
+

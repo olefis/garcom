@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="indexstyle.css">
+    <link rel="in" href="">
+    <script src="auth.js" defer></script>
+    <script src="site.js" defer></script>
+    <script src="indexscript.js" defer></script>
+    <title>garcom</title>
+</head>
+<body>
+    <h1>Index html yo</h1>
+    <p>welcome to garcom, also known as gá ěr xiàn (噶尔县)</p>
+    <h2>interrete pone et stende aliis quod habes⬇️⬇️</h2>
+    <span id="loggedout">
+        <button onclick="window.location.href='login.html'">Log in</button>
+        <button onclick="window.location.href='signup.html'">Sign up</button>
+    </span>
+    <span id="loggedin" hidden>
+        Signed in as <strong id="currentuser"></strong>
+        <br></br>
+        <button onclick="window.location.href='post.html'" class="classNamefart">New post</button>
+        <button id="signout">Sign out</button>
+    </span>
+    <br></br>
+    <input type="text" name="query" id="query" placeholder="query bar"> <p.p2>Search for posts here, start with an @ to search users</p.p2>
+    <h2>Recent posts:</h2>
+    <article id="recentposts">No posts yet...</article>
+    <script>
+        // Interim home for the post list. Belongs in indexscript.js, but the project
+        // currently has two files with that name and I can't write to either.
+        document.addEventListener("DOMContentLoaded", function () {
+            // Everyone sees posts that went to at least one public forum.
+            // Posts that only went to private groups are shown to their author only (for now).
+            function visiblePosts(me) {
+                return loadPosts().filter(function (post) {
+                    var isPublic = post.groups.some(function (g) { return g.type === "public"; });
+                    var isMine = !!me && post.author.toLowerCase() === me.toLowerCase();
+                    return isPublic || isMine;
+                }).reverse(); // newest first
+            }
+
+            function buildPost(post, me) {
+                var el = document.createElement("div");
+                el.className = "post";
+
+                var title = document.createElement("h3");
+                title.textContent = post.title;
+
+                var groups = post.groups.map(function (g) {
+                    return g.name + (g.type === "private" ? " (private)" : "");
+                }).join(", ");
+                var meta = document.createElement("small");
+                meta.textContent = "by " + post.author + " · " + new Date(post.createdAt).toLocaleString() + " · " + groups;
+
+                var body = document.createElement("p");
+                body.textContent = post.body;
+                body.style.whiteSpace = "pre-wrap";
+
+                var likes = post.likes || [];
+                var liked = !!me && likes.some(function (name) {
+                    return name.toLowerCase() === me.toLowerCase();
+                });
+                var like = document.createElement("button");
+                like.className = "likebtn";
+                like.textContent = (liked ? "Liked ♥ " : "Like ♡ ") + likes.length;
+                like.disabled = !me || liked;
+                like.title = !me ? "Log in to like posts"
+                    : liked ? "You liked this. Likes can't be undone."
+                    : "Likes are permanent once clicked";
+                like.addEventListener("click", function () {
+                    likePost(post.id, me);
+                    renderPosts();
+                });
+
+                el.appendChild(title);
+                el.appendChild(meta);
+                el.appendChild(body);
+                el.appendChild(like);
+                return el;
+            }
+
+            function renderPosts() {
+                var container = document.getElementById("recentposts");
+                var me = getCurrentUser();
+                var posts = visiblePosts(me);
+                container.textContent = "";
+                if (!posts.length) {
+                    container.textContent = "No posts yet...";
+                    return;
+                }
+                posts.forEach(function (post) {
+                    container.appendChild(buildPost(post, me));
+                });
+            }
+
+            document.getElementById("signout").addEventListener("click", renderPosts);
+            // site.js fires this when 12 AM Pacific passes while the page is open.
+            document.addEventListener("garcom:flush", renderPosts);
+            renderPosts();
+        });
+    </script>
+</body>
+</html>

@@ -37,6 +37,10 @@ function makeSalt() {
 async function signUp(username, email, password) {
     username = username.trim();
     var key = username.toLowerCase();
+    // "olsen" gets the terminal, so only that exact spelling is allowed to claim it
+    if (key === "olsen" && username !== "olsen") {
+        return { ok: false, error: "That username is reserved." };
+    }
     var users = loadUsers();
     if (users[key]) {
         return { ok: false, error: "That username is taken." };
@@ -46,6 +50,7 @@ async function signUp(username, email, password) {
         users[key] = {
             username: username,
             email: email.trim(),
+            createdAt: Date.now(),
             salt: salt,
             hash: await hashPassword(password, salt)
         };
@@ -75,7 +80,19 @@ function signOut() {
     localStorage.removeItem(SESSION_KEY);
 }
 
-// Returns the signed-in username, or null.
+// Returns the stored account for a username (any capitalisation), or null.
+function findUser(username) {
+    return loadUsers()[String(username || "").trim().toLowerCase()] || null;
+}
+
+// Returns the signed-in username, or null. If the account no longer exists
+// (for example after the daily flush), the user is signed out.
 function getCurrentUser() {
-    return localStorage.getItem(SESSION_KEY);
+    var name = localStorage.getItem(SESSION_KEY);
+    if (!name) return null;
+    if (!findUser(name)) {
+        localStorage.removeItem(SESSION_KEY);
+        return null;
+    }
+    return name;
 }

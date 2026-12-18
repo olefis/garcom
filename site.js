@@ -1,16 +1,61 @@
-// Site-wide helpers: saved posts, likes, the daily 12 AM flush, and the
-// countdown in the corner. Every page loads this file.
+// Site-wide helpers: forums, groups, posts, likes, bans, mods, restricted words,
+// the terminal for olsen and mods, and the daily flush with its countdown.
+// Every page loads this file after auth.js.
 //
-// DEMO ONLY: posts live in this browser's localStorage, so the flush happens
-// per browser, the next time a page is open (or already open) after midnight.
-// A real site-wide flush needs a server job. Swap the read/write helpers for
-// server calls later; the pages only use loadPosts, addPost and likePost.
+// DEMO ONLY: everything below is stored in this browser's localStorage, so
+// bans, mods, groups and the flush only affect this one browser, and the
+// "olsen" check is only a username check. A real version needs a server that
+// holds this data and checks who is allowed to do what. The pages only call
+// the functions in this file, so a backend can replace the storage later.
+
+var OWNER = "olsen"; // the one account that always has the terminal
 
 var POSTS_KEY = "garcom_posts";
+var FORUMS_KEY = "garcom_forums";
+var GROUPS_KEY = "garcom_groups";
+var MODS_KEY = "garcom_mods";
+var BANS_KEY = "garcom_bans";
+var WORDS_KEY = "garcom_words";
+var SETTINGS_KEY = "garcom_settings";
 
-// Posts are wiped at 12 AM in this time zone. "America/Los_Angeles" is PST in
-// winter and PDT in summer. For a fixed PST all year, this needs a different approach.
+// The flush time is a time of day in this zone: PST in winter, PDT in summer.
 var FLUSH_TIMEZONE = "America/Los_Angeles";
+
+// ---------------------------------------------------------------- basics
+
+function lower(text) {
+    return String(text === undefined || text === null ? "" : text).toLowerCase();
+}
+
+function readJSON(key, fallback) {
+    try {
+        var value = JSON.parse(localStorage.getItem(key));
+        return value === null || value === undefined ? fallback : value;
+    } catch (e) {
+        return fallback;
+    }
+}
+
+function writeJSON(key, value) {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+function pad(n) {
+    return String(n).padStart(2, "0");
+}
+
+function sameForum(a, b) {
+    if (!a && !b) return true;
+    if (!a || !b) return false;
+    return lower(a) === lower(b);
+}
+
+// ---------------------------------------------------------------- time
 
 var pacificFormat = new Intl.DateTimeFormat("en-US", {
     timeZone: FLUSH_TIMEZONE,
@@ -31,99 +76,23 @@ function pacificParts(ms) {
     return parts;
 }
 
-// "2026-12-18": the calendar day it currently is in Pacific time.
-function pacificDay(ms) {
-    var p = pacificParts(ms);
-    return p.year + "-" + p.month + "-" + p.day;
-}
-
 function secondsSincePacificMidnight(ms) {
     var p = pacificParts(ms);
     return Number(p.hour) * 3600 + Number(p.minute) * 60 + Number(p.second);
 }
 
-// The moment (in ms) of the next 12 AM Pacific.
-function nextFlushTime(now) {
-    now = Math.floor(now / 1000) * 1000;
-    var t = now + (86400 - secondsSincePacificMidnight(now)) * 1000;
-    // Days with a clock change are 23 or 25 hours long, so nudge onto the real midnight.
-    var s = secondsSincePacificMidnight(t);
-    if (s > 43200) {
-        t += (86400 - s) * 1000;
-    } else {
-        t -= s * 1000;
-    }
-    return t;
-}
-
-function readPosts() {
-    try {
-        return JSON.parse(localStorage.getItem(POSTS_KEY)) || [];
-    } catch (e) {
-        return [];
-    }
-}
-
-function writePosts(posts) {
-    try {
-        localStorage.setItem(POSTS_KEY, JSON.stringify(posts));
-        return true;
-    } catch (e) {
-        return false;
-    }
-}
-
-// Deletes every post made before today's 12 AM Pacific, and returns what's left.
-function purgeOldPosts() {
-    var today = pacificDay(Date.now());
-    var posts = readPosts();
-    var kept = posts.filter(function (post) {
-        var made = Date.parse(post.createdAt);
-        return !isNaN(made) && pacificDay(made) === today;
-    });
-    if (kept.length !== posts.length) {
-        writePosts(kept);
-    }
-    return kept;
-}
-
-function loadPosts() {
-    return purgeOldPosts();
-}
-
-// post = { author, title, body, groups }. Returns true if it was saved.
-function addPost(post) {
-    var posts = purgeOldPosts();
-    posts.push({
-        id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
-        author: post.author,
-        title: post.title,
-        body: post.body,
-        groups: post.groups,
-        likes: [],
-        createdAt: new Date().toISOString()
-    });
-    return writePosts(posts);
-}
-
-// A like is permanent: there is deliberately no function that removes one.
-// Returns true if the like was added, false if it was already there or the post is gone.
-function likePost(id, username) {
-    if (!username) return false;
-    var posts = purgeOldPosts();
-    var post = posts.find(function (p) { return p.id === id; });
-    if (!post) return false;
-    post.likes = post.likes || [];
-    var already = post.likes.some(function (name) {
-        return name.toLowerCase() === username.toLowerCase();
-    });
-    if (already) return false;
-    post.likes.push(username);
-    return writePosts(posts);
-}
-
-function pad(n) {
-    return String(n).padStart(2, "0");
+// The next moment (in ms) after `after` when the Pacific clock reads hour:minute.
+function nextOccurrence(hour, minute, after) {
+    after = Math.floor(after / 1000) * 1000;
+    var target = hour * 3600 + minute * 60;
+    var delta = target - secondsSincePacificMidnight(after);
+    if (delta <= 0) delta += 86400;
+    var t = after + delta * 1000;
+    // Days with a clock change are 23 or 25 hours long, so nudge onto the real time.
+    var off = secondsSincePacificMidnight(t) - target;
+    if (off > 43200) off -= 86400;
+    if (off < -43200) off += 86400;
+    return t - off * 1000;
 }
 
 function formatCountdown(ms) {
@@ -134,28 +103,581 @@ function formatCountdown(ms) {
     return pad(h) + ":" + pad(m) + ":" + pad(s);
 }
 
+// ---------------------------------------------------------------- the flush
+
+function getSettings() {
+    var s = readJSON(SETTINGS_KEY, {});
+    if (typeof s.hour !== "number") s.hour = 0;
+    if (typeof s.minute !== "number") s.minute = 0;
+    return s;
+}
+
+function saveSettings(settings) {
+    return writeJSON(SETTINGS_KEY, settings);
+}
+
+// Deletes every post, every group, and every account except olsen and the mods.
+// Forums, mods, bans and restricted words stay.
+function runFlush() {
+    writeJSON(POSTS_KEY, []);
+    writeJSON(GROUPS_KEY, {});
+    var keep = {};
+    keep[OWNER] = true;
+    readJSON(MODS_KEY, []).forEach(function (g) { keep[lower(g.user)] = true; });
+    var users = readJSON(USERS_KEY, {}); // USERS_KEY comes from auth.js
+    Object.keys(users).forEach(function (key) {
+        if (!keep[key]) delete users[key];
+    });
+    writeJSON(USERS_KEY, users);
+}
+
+// Runs the flush if its time has passed. Returns true if it just ran.
+function ensureFlushed() {
+    var s = getSettings();
+    var now = Date.now();
+    if (typeof s.nextFlush !== "number") {
+        s.nextFlush = nextOccurrence(s.hour, s.minute, now);
+        saveSettings(s);
+        return false;
+    }
+    if (now < s.nextFlush) return false;
+    runFlush();
+    s.nextFlush = nextOccurrence(s.hour, s.minute, now);
+    saveSettings(s);
+    return true;
+}
+
+// ---------------------------------------------------------------- forums and groups
+
+function loadForums() {
+    var forums = readJSON(FORUMS_KEY, null);
+    if (!Array.isArray(forums)) {
+        forums = [{ name: "forum1", createdBy: OWNER }, { name: "forum2", createdBy: OWNER }];
+        writeJSON(FORUMS_KEY, forums);
+    }
+    return forums;
+}
+
+function getForum(name) {
+    var n = lower(String(name || "").trim());
+    return loadForums().find(function (f) { return lower(f.name) === n; }) || null;
+}
+
+function loadGroups() {
+    ensureFlushed();
+    return readJSON(GROUPS_KEY, {});
+}
+
+function getGroup(name) {
+    return loadGroups()[lower(String(name || "").trim())] || null;
+}
+
+function isMember(group, username) {
+    var u = lower(username);
+    return !!group && !!username && group.members.some(function (m) { return lower(m) === u; });
+}
+
+function groupsOf(username) {
+    var groups = loadGroups();
+    return Object.keys(groups).map(function (k) { return groups[k]; }).filter(function (g) {
+        return isMember(g, username);
+    });
+}
+
+// Forums and groups share one list of names, because the post form takes both.
+function nameTaken(name) {
+    return !!getForum(name) || !!getGroup(name);
+}
+
+function nameProblem(name) {
+    if (!name) return "Enter a name.";
+    if (name.length > 30) return "Names can be at most 30 characters.";
+    if (!/^[A-Za-z0-9 _-]+$/.test(name)) return "Use only letters, numbers, spaces, - and _ in names.";
+    return "";
+}
+
+// Returns { ok: true, name } or { ok: false, error }
+async function createGroup(name, password, username) {
+    ensureFlushed();
+    if (!username) return { ok: false, error: "Log in first." };
+    name = String(name || "").trim();
+    var problem = nameProblem(name);
+    if (problem) return { ok: false, error: problem };
+    if (!password) return { ok: false, error: "Enter a password for the group." };
+    if (nameTaken(name)) return { ok: false, error: "That group name is taken." };
+    var salt, hash;
+    try {
+        salt = makeSalt(); // from auth.js
+        hash = await hashPassword(password, salt);
+    } catch (e) {
+        return { ok: false, error: "Couldn't set the password in this browser (it needs https or localhost)." };
+    }
+    if (nameTaken(name)) return { ok: false, error: "That group name is taken." };
+    var groups = readJSON(GROUPS_KEY, {});
+    groups[lower(name)] = {
+        name: name,
+        salt: salt,
+        hash: hash,
+        createdBy: username,
+        createdAt: Date.now(),
+        members: [username]
+    };
+    if (!writeJSON(GROUPS_KEY, groups)) return { ok: false, error: "Couldn't save the group in this browser." };
+    return { ok: true, name: name };
+}
+
+// Returns { ok: true, name } or { ok: false, error }
+async function joinGroup(name, password, username) {
+    ensureFlushed();
+    if (!username) return { ok: false, error: "Log in first." };
+    var found = getGroup(name);
+    if (!found) return { ok: false, error: "There is no group by that name." };
+    var hash;
+    try {
+        hash = await hashPassword(password || "", found.salt);
+    } catch (e) {
+        return { ok: false, error: "Couldn't check the password in this browser (it needs https or localhost)." };
+    }
+    if (hash !== found.hash) return { ok: false, error: "The password is wrong." };
+    var groups = readJSON(GROUPS_KEY, {});
+    var group = groups[lower(found.name)];
+    if (!group) return { ok: false, error: "There is no group by that name." };
+    if (!isMember(group, username)) {
+        group.members.push(username);
+        writeJSON(GROUPS_KEY, groups);
+    }
+    return { ok: true, name: group.name };
+}
+
+// ---------------------------------------------------------------- bans and restricted words
+
+// isBanned(user) is true only for a ban from everything.
+// isBanned(user, forum) is also true for a ban from that forum.
+function isBanned(username, forum) {
+    var u = lower(username);
+    return readJSON(BANS_KEY, []).some(function (b) {
+        return lower(b.user) === u && (!b.forum || (!!forum && lower(b.forum) === lower(forum)));
+    });
+}
+
+// Returns the first restricted word found in the text, or "".
+function restrictedWordIn(text) {
+    var lowered = lower(text);
+    var found = "";
+    readJSON(WORDS_KEY, []).some(function (entry) {
+        var escaped = entry.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (new RegExp("(^|\\W)" + escaped + "($|\\W)").test(lowered)) {
+            found = entry.word;
+            return true;
+        }
+        return false;
+    });
+    return found;
+}
+
+// ---------------------------------------------------------------- posts and likes
+
+function loadPosts() {
+    ensureFlushed();
+    return readJSON(POSTS_KEY, []);
+}
+
+// post = { author, title, body, groups: [{ name, type }] }. Returns { ok } or { ok: false, error }.
+function addPost(post) {
+    ensureFlushed();
+    var author = post.author;
+    if (isBanned(author)) return { ok: false, error: "You're banned from posting." };
+    var hasForum = false;
+    for (var i = 0; i < post.groups.length; i++) {
+        var target = post.groups[i];
+        if (target.type === "public") {
+            if (!getForum(target.name)) return { ok: false, error: "The forum " + target.name + " doesn't exist anymore." };
+            if (isBanned(author, target.name)) return { ok: false, error: "You're banned from " + target.name + "." };
+            hasForum = true;
+        } else {
+            var group = getGroup(target.name);
+            if (!group) return { ok: false, error: "The group " + target.name + " doesn't exist anymore." };
+            if (!isMember(group, author)) return { ok: false, error: "You're not a member of " + target.name + "." };
+        }
+    }
+    // Restricted words only apply to forums, never to private groups.
+    if (hasForum && restrictedWordIn(post.title + " " + post.body)) {
+        return { ok: false, error: "Your post has a word that is restricted in forums." };
+    }
+    var posts = readJSON(POSTS_KEY, []);
+    posts.push({
+        id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
+        author: author,
+        title: post.title,
+        body: post.body,
+        groups: post.groups,
+        likes: [],
+        createdAt: new Date().toISOString()
+    });
+    if (!writeJSON(POSTS_KEY, posts)) return { ok: false, error: "Couldn't save the post in this browser." };
+    return { ok: true };
+}
+
+// "" if this user may like this post, otherwise the reason they can't.
+function likeBlock(post, username) {
+    if (!username) return "Log in to like posts";
+    if (isBanned(username)) return "You're banned from liking posts";
+    var inBannedForum = post.groups.some(function (g) {
+        return g.type === "public" && isBanned(username, g.name);
+    });
+    if (inBannedForum) return "You're banned from liking posts in this forum";
+    return "";
+}
+
+// A like is permanent: there is deliberately no function that removes one.
+function likePost(id, username) {
+    ensureFlushed();
+    var posts = readJSON(POSTS_KEY, []);
+    var post = posts.find(function (p) { return p.id === id; });
+    if (!post) return { ok: false, error: "That post is gone." };
+    var reason = likeBlock(post, username);
+    if (reason) return { ok: false, error: reason };
+    post.likes = post.likes || [];
+    var already = post.likes.some(function (name) { return lower(name) === lower(username); });
+    if (already) return { ok: false, error: "You already liked this." };
+    post.likes.push(username);
+    if (!writeJSON(POSTS_KEY, posts)) return { ok: false, error: "Couldn't save the like in this browser." };
+    return { ok: true };
+}
+
+// Builds the HTML for one post. `rerender` is called after a like.
+function buildPostElement(post, me, rerender) {
+    var el = document.createElement("div");
+    el.className = "post";
+
+    var title = document.createElement("h3");
+    title.textContent = post.title;
+
+    // Private group names are only shown to that group's members.
+    var places = post.groups.filter(function (g) {
+        if (g.type === "public") return true;
+        return isMember(getGroup(g.name), me);
+    }).map(function (g) {
+        return g.name + (g.type === "private" ? " (private)" : "");
+    }).join(", ");
+    var meta = document.createElement("small");
+    meta.textContent = "by " + post.author + " · " + new Date(post.createdAt).toLocaleString() + " · " + places;
+
+    var body = document.createElement("p");
+    body.textContent = post.body;
+    body.style.whiteSpace = "pre-wrap";
+
+    var likes = post.likes || [];
+    var liked = !!me && likes.some(function (name) { return lower(name) === lower(me); });
+    var reason = likeBlock(post, me);
+    var like = document.createElement("button");
+    like.className = "likebtn";
+    like.textContent = (liked ? "Liked ♥ " : "Like ♡ ") + likes.length;
+    like.disabled = liked || !!reason;
+    like.title = liked ? "You liked this. Likes can't be undone." : (reason || "Likes are permanent once clicked");
+    like.addEventListener("click", function () {
+        var result = likePost(post.id, me);
+        if (!result.ok && result.error) alert(result.error);
+        rerender();
+    });
+
+    el.appendChild(title);
+    el.appendChild(meta);
+    el.appendChild(body);
+
+    (post.images || []).forEach(function (src) {
+        if (typeof src !== "string" || !/^data:image\\/(jpeg|gif|png);base64,/i.test(src)) return;
+        var image = document.createElement("img");
+        image.src = src;
+        image.alt = "Post attachment";
+        image.style.maxWidth = "100%";
+        image.style.height = "auto";
+        image.style.display = "block";
+        image.style.margin = "8px 0";
+        el.appendChild(image);
+    });
+
+    el.appendChild(like);
+    return el;
+}
+
+// ---------------------------------------------------------------- terminal: who can use it
+
+function isOwner(username) {
+    return username === OWNER;
+}
+
+function modGrants(username) {
+    var u = lower(username);
+    return readJSON(MODS_KEY, []).filter(function (g) { return lower(g.user) === u; });
+}
+
+function hasGlobalGrant(username) {
+    return modGrants(username).some(function (g) { return !g.scope; });
+}
+
+// `forum` is the forum page the terminal is on, or null on the home page.
+function canUseTerminal(username, forum) {
+    if (!username) return false;
+    if (isOwner(username)) return true;
+    return modGrants(username).some(function (g) {
+        return !g.scope || (!!forum && lower(g.scope) === lower(forum));
+    });
+}
+
+// ---------------------------------------------------------------- terminal: commands
+
+// "create forum \"my forum\"" -> [{text:"create"}, {text:"forum"}, {text:"my forum", quoted:true}]
+function tokenize(line) {
+    var tokens = [];
+    var re = /"([^"]*)"|(\S+)/g;
+    var m;
+    while ((m = re.exec(line))) {
+        tokens.push({ text: m[1] !== undefined ? m[1] : m[2], quoted: m[1] !== undefined });
+    }
+    return tokens;
+}
+
+function fail() {
+    return { ok: false, message: "invalid command" };
+}
+
+function done(message) {
+    return { ok: true, message: message };
+}
+
+// Deletes a forum, and everything that pointed at it.
+function removeForum(name) {
+    var n = lower(name);
+    writeJSON(FORUMS_KEY, loadForums().filter(function (f) { return lower(f.name) !== n; }));
+    var posts = readJSON(POSTS_KEY, []).map(function (p) {
+        p.groups = p.groups.filter(function (g) { return !(g.type === "public" && lower(g.name) === n); });
+        return p;
+    }).filter(function (p) { return p.groups.length > 0; });
+    writeJSON(POSTS_KEY, posts);
+    writeJSON(MODS_KEY, readJSON(MODS_KEY, []).filter(function (g) { return !(g.scope && lower(g.scope) === n); }));
+    writeJSON(BANS_KEY, readJSON(BANS_KEY, []).filter(function (b) { return !(b.forum && lower(b.forum) === n); }));
+}
+
+function cmdSettimer(args, owner) {
+    if (!owner || args.length !== 1 || args[0].quoted) return fail();
+    var m = /^(\d{1,2}):(\d{2})$/.exec(args[0].text);
+    if (!m) return fail();
+    var hour = Number(m[1]);
+    var minute = Number(m[2]);
+    if (hour > 23 || minute > 59) return fail();
+    saveSettings({ hour: hour, minute: minute, nextFlush: nextOccurrence(hour, minute, Date.now()) });
+    return done("flush time set to " + pad(hour) + ":" + pad(minute) + " Pacific");
+}
+
+function cmdBan(args, actor, limit) {
+    if (args.length < 1 || args.length > 2) return fail();
+    var target = findUser(args[0].text); // from auth.js
+    if (!target) return fail();
+    if (target.username === OWNER || lower(target.username) === lower(actor)) return fail();
+    if (!isOwner(actor) && modGrants(target.username).length) return fail();
+    var forumName = null;
+    if (args[1]) {
+        var asked = getForum(args[1].text);
+        if (!asked) return fail();
+        forumName = asked.name;
+    }
+    if (limit) {
+        // a mod who is only a mod of one forum can only ban from that forum
+        var own = getForum(limit);
+        if (!own || (forumName && !sameForum(forumName, own.name))) return fail();
+        forumName = own.name;
+    }
+    var bans = readJSON(BANS_KEY, []);
+    var exists = bans.some(function (b) {
+        return lower(b.user) === lower(target.username) && sameForum(b.forum, forumName);
+    });
+    if (exists) return done(target.username + " is already banned" + (forumName ? " from " + forumName : ""));
+    bans.push({ user: target.username, forum: forumName, by: actor });
+    writeJSON(BANS_KEY, bans);
+    return done("banned " + target.username + (forumName ? " from " + forumName : ""));
+}
+
+function cmdMod(args, actor, owner) {
+    if (!owner || args.length < 1 || args.length > 2) return fail();
+    var target = findUser(args[0].text);
+    if (!target || target.username === OWNER) return fail();
+    var scope = null;
+    if (args[1]) {
+        var asked = getForum(args[1].text);
+        if (!asked) return fail();
+        scope = asked.name;
+    }
+    var mods = readJSON(MODS_KEY, []);
+    var exists = mods.some(function (g) {
+        return lower(g.user) === lower(target.username) && sameForum(g.scope, scope);
+    });
+    if (exists) return done(target.username + " is already a mod" + (scope ? " of " + scope : ""));
+    mods.push({ user: target.username, scope: scope, by: actor });
+    writeJSON(MODS_KEY, mods);
+    return done(target.username + " is now a mod" + (scope ? " of " + scope : ""));
+}
+
+function cmdUnmod(args, owner) {
+    if (!owner || args.length !== 1) return fail();
+    var target = findUser(args[0].text);
+    if (!target || !modGrants(target.username).length) return fail();
+    var u = lower(target.username);
+    writeJSON(MODS_KEY, readJSON(MODS_KEY, []).filter(function (g) { return lower(g.user) !== u; }));
+    // everything they made goes: their forums, their word restrictions, their bans
+    loadForums().filter(function (f) { return lower(f.createdBy) === u; }).forEach(function (f) {
+        removeForum(f.name);
+    });
+    writeJSON(WORDS_KEY, readJSON(WORDS_KEY, []).filter(function (w) { return lower(w.by) !== u; }));
+    writeJSON(BANS_KEY, readJSON(BANS_KEY, []).filter(function (b) { return lower(b.by) !== u; }));
+    return done(target.username + " is a regular user again");
+}
+
+function cmdCreateForum(args, actor) {
+    if (args.length !== 2 || args[0].quoted || lower(args[0].text) !== "forum") return fail();
+    var name = args[1].text.trim();
+    if (nameProblem(name) || nameTaken(name)) return fail();
+    var forums = loadForums();
+    forums.push({ name: name, createdBy: actor });
+    writeJSON(FORUMS_KEY, forums);
+    return done("created forum " + name);
+}
+
+function cmdDeleteForum(args, limit) {
+    if (args.length !== 2 || args[0].quoted || lower(args[0].text) !== "forum") return fail();
+    var forum = getForum(args[1].text);
+    if (!forum) return fail();
+    if (limit && !sameForum(limit, forum.name)) return fail();
+    removeForum(forum.name);
+    return done("deleted forum " + forum.name);
+}
+
+function cmdRestrict(args, actor, add) {
+    if (args.length !== 1) return fail();
+    var word = args[0].text.trim().toLowerCase();
+    if (!word || /\s/.test(word)) return fail();
+    var words = readJSON(WORDS_KEY, []);
+    var index = words.findIndex(function (w) { return w.word === word; });
+    if (add) {
+        if (index !== -1) return done(word + " is already restricted");
+        words.push({ word: word, by: actor });
+        writeJSON(WORDS_KEY, words);
+        return done("restricted " + word + " in every forum");
+    }
+    if (index === -1) return fail();
+    words.splice(index, 1);
+    writeJSON(WORDS_KEY, words);
+    return done("unrestricted " + word);
+}
+
+// Runs one terminal command. Returns { ok, message }; message is "invalid command" on any failure.
+// `actor` is the signed-in username, `forum` is the forum page the terminal is on (or null).
+function runCommand(line, actor, forum) {
+    ensureFlushed();
+    if (!canUseTerminal(actor, forum)) return fail();
+    var tokens = tokenize(String(line || ""));
+    if (!tokens.length || tokens[0].quoted) return fail();
+    var command = tokens[0].text.toLowerCase();
+    var args = tokens.slice(1);
+    var owner = isOwner(actor);
+    // a mod who is only a mod of one forum is confined to that forum
+    var limit = (owner || hasGlobalGrant(actor)) ? null : forum;
+
+    switch (command) {
+        case "settimer": return cmdSettimer(args, owner);
+        case "ban": return cmdBan(args, actor, limit);
+        case "mod": return cmdMod(args, actor, owner);
+        case "unmod": return cmdUnmod(args, owner);
+        case "create": return cmdCreateForum(args, actor);
+        case "delete": return cmdDeleteForum(args, limit);
+        case "restrict": return cmdRestrict(args, actor, true);
+        case "unrestrict": return cmdRestrict(args, actor, false);
+        default: return fail();
+    }
+}
+
+// Draws the terminal into `container`, or hides the container if this user can't use it.
+function mountTerminal(container, forum) {
+    container.textContent = "";
+    var me = getCurrentUser();
+    if (!canUseTerminal(me, forum)) {
+        container.hidden = true;
+        return;
+    }
+    container.hidden = false;
+
+    var box = document.createElement("div");
+    box.className = "terminal";
+
+    var title = document.createElement("div");
+    title.className = "termtitle";
+    title.textContent = "Terminal: " + me + (forum ? " (in " + forum + ")" : "");
+
+    var log = document.createElement("pre");
+    log.className = "termlog";
+
+    var form = document.createElement("form");
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "terminput";
+    input.autocomplete = "off";
+    input.setAttribute("aria-label", "terminal command");
+    var run = document.createElement("button");
+    run.type = "submit";
+    run.className = "wide";
+    run.textContent = "Run";
+    form.appendChild(input);
+    form.appendChild(run);
+
+    var hint = document.createElement("small");
+    hint.textContent = "Commands: " + (isOwner(me) ? "settimer, mod, unmod, " : "") +
+        "ban, create forum, delete forum, restrict, unrestrict";
+
+    form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var line = input.value.trim();
+        if (!line) return;
+        input.value = "";
+        var result = runCommand(line, me, forum);
+        log.textContent += "> " + line + "\n" + result.message + "\n";
+        log.scrollTop = log.scrollHeight;
+        if (result.ok) {
+            document.dispatchEvent(new Event("garcom:changed"));
+        } else {
+            alert(result.message);
+        }
+    });
+
+    box.appendChild(title);
+    box.appendChild(log);
+    box.appendChild(form);
+    box.appendChild(hint);
+    container.appendChild(box);
+}
+
+// ---------------------------------------------------------------- countdown in the corner
+
 function startFlushTimer() {
     var box = document.createElement("div");
     box.id = "flushtimer";
-    box.title = "Every post is deleted at 12 AM Pacific time";
     document.body.appendChild(box);
 
-    var day = pacificDay(Date.now());
-
     function tick() {
-        var now = Date.now();
-        if (pacificDay(now) !== day) {
-            // midnight passed while the page was open
-            day = pacificDay(now);
-            purgeOldPosts();
+        if (ensureFlushed()) {
             document.dispatchEvent(new Event("garcom:flush"));
         }
-        box.textContent = "Posts flush in " + formatCountdown(nextFlushTime(now) - now);
+        var s = getSettings();
+        var next = typeof s.nextFlush === "number" ? s.nextFlush : nextOccurrence(s.hour, s.minute, Date.now());
+        box.textContent = "Site flush in " + formatCountdown(next - Date.now());
+        box.title = "Every day at " + pad(s.hour) + ":" + pad(s.minute) +
+            " Pacific time, all posts, all groups and all regular accounts are deleted. Mods and olsen stay.";
     }
 
     tick();
     setInterval(tick, 1000);
 }
+
+ensureFlushed();
 
 if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", startFlushTimer);

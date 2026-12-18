@@ -20,86 +20,101 @@
     </span>
     <span id="loggedin" hidden>
         Signed in as <strong id="currentuser"></strong>
-        <br></br>
-        <button onclick="window.location.href='post.html'" class="classNamefart">New post</button>
+        <button onclick="window.location.href='post.html'">New post</button>
+        <button onclick="window.location.href='rooms.html'">Group</button>
         <button id="signout">Sign out</button>
     </span>
-    <br></br>
-    <input type="text" name="query" id="query" placeholder="query bar"> <p.p2>Search for posts here, start with an @ to search users</p.p2>
+
+    <p>
+        <label for="place">Go to a forum or group:</label>
+        <select id="place"></select>
+        <button id="enterbtn">Enter</button>
+    </p>
+
+    <div id="terminal" hidden></div>
+
+    <p><button onclick="window.location.href='search.html'">Search</button></p>
     <h2>Recent posts:</h2>
     <article id="recentposts">No posts yet...</article>
     <script>
-        // Interim home for the post list. Belongs in indexscript.js, but the project
-        // currently has two files with that name and I can't write to either.
+        // Interim home for the home page's own logic. Belongs in indexscript.js, but the
+        // project currently has two files with that name and I can't write to either.
         document.addEventListener("DOMContentLoaded", function () {
-            // Everyone sees posts that went to at least one public forum.
-            // Posts that only went to private groups are shown to their author only (for now).
-            function visiblePosts(me) {
-                return loadPosts().filter(function (post) {
-                    var isPublic = post.groups.some(function (g) { return g.type === "public"; });
-                    var isMine = !!me && post.author.toLowerCase() === me.toLowerCase();
-                    return isPublic || isMine;
-                }).reverse(); // newest first
+            var select = document.getElementById("place");
+            var enter = document.getElementById("enterbtn");
+
+            function addOptions(label, kind, names) {
+                if (!names.length) return;
+                var optgroup = document.createElement("optgroup");
+                optgroup.label = label;
+                names.forEach(function (name) {
+                    var option = document.createElement("option");
+                    option.value = kind + ":" + name;
+                    option.textContent = name;
+                    optgroup.appendChild(option);
+                });
+                select.appendChild(optgroup);
             }
 
-            function buildPost(post, me) {
-                var el = document.createElement("div");
-                el.className = "post";
-
-                var title = document.createElement("h3");
-                title.textContent = post.title;
-
-                var groups = post.groups.map(function (g) {
-                    return g.name + (g.type === "private" ? " (private)" : "");
-                }).join(", ");
-                var meta = document.createElement("small");
-                meta.textContent = "by " + post.author + " · " + new Date(post.createdAt).toLocaleString() + " · " + groups;
-
-                var body = document.createElement("p");
-                body.textContent = post.body;
-                body.style.whiteSpace = "pre-wrap";
-
-                var likes = post.likes || [];
-                var liked = !!me && likes.some(function (name) {
-                    return name.toLowerCase() === me.toLowerCase();
-                });
-                var like = document.createElement("button");
-                like.className = "likebtn";
-                like.textContent = (liked ? "Liked ♥ " : "Like ♡ ") + likes.length;
-                like.disabled = !me || liked;
-                like.title = !me ? "Log in to like posts"
-                    : liked ? "You liked this. Likes can't be undone."
-                    : "Likes are permanent once clicked";
-                like.addEventListener("click", function () {
-                    likePost(post.id, me);
-                    renderPosts();
-                });
-
-                el.appendChild(title);
-                el.appendChild(meta);
-                el.appendChild(body);
-                el.appendChild(like);
-                return el;
+            // Forums for everyone, plus the groups you've joined.
+            function renderPlaces() {
+                var me = getCurrentUser();
+                select.textContent = "";
+                addOptions("Forums", "forum", loadForums().map(function (f) { return f.name; }));
+                addOptions("Your groups", "group", me ? groupsOf(me).map(function (g) { return g.name; }) : []);
+                if (!select.options.length) {
+                    var none = document.createElement("option");
+                    none.textContent = "Nothing here yet";
+                    select.appendChild(none);
+                }
+                enter.disabled = !select.options.length || !select.value;
             }
 
+            enter.addEventListener("click", function () {
+                var parts = select.value.split(":");
+                var kind = parts.shift();
+                var name = parts.join(":");
+                if (!name) return;
+                window.location.href = (kind === "group" ? "group.html" : "forum.html") +
+                    "?name=" + encodeURIComponent(name);
+            });
+
+            // Everyone sees posts that went to at least one forum.
+            // Posts that only went to private groups are shown on that group's page.
             function renderPosts() {
                 var container = document.getElementById("recentposts");
                 var me = getCurrentUser();
-                var posts = visiblePosts(me);
+                var posts = loadPosts().filter(function (post) {
+                    return post.groups.some(function (g) { return g.type === "public"; });
+                }).reverse(); // newest first
                 container.textContent = "";
                 if (!posts.length) {
                     container.textContent = "No posts yet...";
                     return;
                 }
                 posts.forEach(function (post) {
-                    container.appendChild(buildPost(post, me));
+                    container.appendChild(buildPostElement(post, me, renderPosts));
                 });
             }
 
-            document.getElementById("signout").addEventListener("click", renderPosts);
-            // site.js fires this when 12 AM Pacific passes while the page is open.
-            document.addEventListener("garcom:flush", renderPosts);
-            renderPosts();
+            // The terminal is only drawn for olsen and mods. It isn't redrawn on every
+            // change, so its log stays put while you work.
+            function renderAll() {
+                renderAuth(); // from indexscript.js
+                renderPlaces();
+                renderPosts();
+                mountTerminal(document.getElementById("terminal"), null);
+            }
+
+            document.getElementById("signout").addEventListener("click", renderAll);
+            // after a command (new forum, ban, mod...), refresh the lists but keep the terminal log
+            document.addEventListener("garcom:changed", function () {
+                renderPlaces();
+                renderPosts();
+            });
+            // site.js fires this when the daily flush runs while the page is open
+            document.addEventListener("garcom:flush", renderAll);
+            renderAll();
         });
     </script>
 </body>

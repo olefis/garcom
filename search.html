@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="indexstyle.css">
+    <script src="auth.js"></script>
+    <script src="site.js"></script>
+    <title>garcom search posts</title>
+</head>
+<body>
+    <h1>Search garcom</h1>
+    <p><a href="index.html">Go to index</a></p>
+
+    <form id="searchform" method="get" action="search.html">
+        <input type="text" name="q" id="q" placeholder="Search posts" size="40" autocomplete="off">
+        <button type="submit" class="wide">search</button>
+    </form>
+    <p><small>Type words to search post text, #tag to find a hashtag, or @name for posts by that user.</small></p>
+
+    <h2>Results:</h2>
+    <p id="summary"></p>
+    <article id="results"></article>
+
+    <script>
+        (function () {
+            var query = new URLSearchParams(window.location.search).get("q") || "";
+            document.getElementById("q").value = query;
+
+            function render() {
+                var results = document.getElementById("results");
+                var summary = document.getElementById("summary");
+                var me = getCurrentUser();
+                results.textContent = "";
+                if (!query.trim()) {
+                    summary.textContent = "Type ova deh";
+                    return;
+                }
+                var found = searchPosts(query, me);
+                summary.textContent = found.length
+                    ? found.length + (found.length === 1 ? " post" : " posts") + " matching " + query.trim()
+                    : "No posts with " + query.trim() + " in it yfm";
+                found.forEach(function (post) {
+                    results.appendChild(buildPostElement(post, me, render));
+                });
+            }
+
+            // site.js fires this when the daily flush runs while the page is open
+            document.addEventListener("garcom:flush", render);
+            render();
+        })();
+    </script>
+</body>
+</html>

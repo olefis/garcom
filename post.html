@@ -6,26 +6,31 @@
     <link rel="stylesheet" href="indexstyle.css">
     <script src="auth.js"></script>
     <script src="site.js"></script>
-    <title>New post - garcom</title>
+    <title>post to garcom</title>
 </head>
 <body>
     <h1>New post</h1>
 
     <p id="needlogin" hidden>
         You need to be signed in to post.
-        <a href="login.html">Log in</a> or <a href="signup.html">Sign up</a>
+        <a href="login.html">Log in</a> or <a href="signup.html">Sign up</a>.
     </p>
 
     <form id="postform" hidden>
-        <p>Posting as <strong id="author"></strong></p>
+        <p>Posting as <strong id="author"></strong> so be careful now</p>
 
         <p>
-            <label for="title">Title</label><br>
+            <label for="title">Titulus</label><br>
             <input type="text" id="title" maxlength="120" size="50" required>
         </p>
         <p>
-            <label for="body">Post</label><br>
+            <label for="body">Actual post</label><br>
             <textarea id="body" rows="8" cols="50" maxlength="5000" required></textarea>
+        </p>
+        <p>
+            <label for="image">Image (only if you wanna)</label><br>
+            <input type="file" id="image" accept=".jpg,.jpeg,.gif,.png,image/jpeg,image/gif,image/png"><br>
+            <small>.jpg, .jpeg, .png or .gif (gifs can be up to 300 KB cus github dont got me like that)</small>
         </p>
 
         <fieldset>
@@ -40,7 +45,7 @@
         <p>
             <label for="targets">Or type where to post it</label><br>
             <input type="text" id="targets" size="50" placeholder="[forum1, forum2, group1]" autocomplete="off"><br>
-            <small>Group names separated by commas, in square brackets. This box and the checkboxes above stay in sync.</small>
+            <small>Group or forum names separated by commas, in square brackets things. This box and the checkboxes above stay in synchronization, pal, cus i lowk did allat</small>
         </p>
 
         <p id="formmsg" role="alert"></p>
@@ -50,14 +55,9 @@
     <p><a href="index.html">Go to index</a></p>
 
     <script>
-        // DEMO ONLY: the group list and the saved posts live in this browser
-        // (localStorage). Replace GROUPS and the save step with server data later.
-        // Private-group membership isn't checked yet, anyone signed in can post to any group.
-        var GROUPS = [
-            { name: "forum1", type: "public" },
-            { name: "forum2", type: "public" },
-            { name: "group1", type: "private" }
-        ];
+        // DEMO ONLY: forums, groups and posts live in this browser (localStorage).
+        // GROUPS is every place this user can post to: all forums, plus the groups they've joined.
+        var GROUPS = [];
 
         var user = getCurrentUser();
         var form = document.getElementById("postform");
@@ -113,6 +113,15 @@
         }
 
         function renderGroups() {
+            if (!GROUPS.some(function (g) { return g.type === "private"; })) {
+                var none = document.createElement("small");
+                none.textContent = "You haven't joined any groups yet. ";
+                var link = document.createElement("a");
+                link.href = "rooms.html";
+                link.textContent = "Join or create one";
+                none.appendChild(link);
+                document.getElementById("privategroups").appendChild(none);
+            }
             GROUPS.forEach(function (group) {
                 var box = document.createElement("input");
                 box.type = "checkbox";
@@ -136,10 +145,22 @@
         } else {
             form.hidden = false;
             document.getElementById("author").textContent = user;
+            GROUPS = loadForums().map(function (f) {
+                return { name: f.name, type: "public" };
+            }).concat(groupsOf(user).map(function (g) {
+                return { name: g.name, type: "private" };
+            }));
             renderGroups();
             targetsInput.addEventListener("input", syncBoxesFromText);
 
-            form.addEventListener("submit", function (e) {
+            // forum.html and group.html link here with ?to=name to pre-fill the destination
+            var preset = new URLSearchParams(window.location.search).get("to");
+            if (preset && findGroup(preset)) {
+                targetsInput.value = "[" + findGroup(preset).name + "]";
+                syncBoxesFromText();
+            }
+
+            form.addEventListener("submit", async function (e) {
                 e.preventDefault();
                 msg.textContent = "";
 
@@ -158,14 +179,25 @@
                     return { name: g.name, type: g.type };
                 });
 
+                // shrink/check the picked image (if any); the flag stops a double click posting twice
+                if (form.dataset.busy) return;
+                form.dataset.busy = "1";
+                var picked = await prepareImage(document.getElementById("image").files[0]);
+                delete form.dataset.busy;
+                if (!picked.ok) {
+                    msg.textContent = picked.error;
+                    return;
+                }
+
                 var saved = addPost({
                     author: user,
                     title: document.getElementById("title").value.trim(),
                     body: document.getElementById("body").value.trim(),
+                    image: picked.dataUrl,
                     groups: groups
                 });
-                if (!saved) {
-                    msg.textContent = "Couldn't save the post in this browser.";
+                if (!saved.ok) {
+                    msg.textContent = saved.error;
                     return;
                 }
 

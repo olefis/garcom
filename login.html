@@ -4,37 +4,42 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="indexstyle.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="auth.js"></script>
     <script src="site.js"></script>
-    <title>Log in to garcom</title>
+    <title>garcom login screen</title>
 </head>
 <body>
-    <h1>Log in to garcom</h1>
+    <h1>log in below</h1>
 
     <form id="loginform" method="post">
         <p>
-            <label for="username">Username</label><br>
-            <input type="text" id="username" name="username" autocomplete="username" required>
+            <label for="email">email</label><br>
+            <input type="email" id="email" name="email" autocomplete="email" required>
         </p>
         <p>
-            <label for="password">Password</label><br>
+            <label for="password">password</label><br>
             <input type="password" id="password" name="password" autocomplete="current-password" required>
         </p>
         <p id="formerror" role="alert"></p>
-        <button type="submit">Log in</button>
+        <button type="submit">log in</button>
     </form>
 
-    <p>No account yet? <a href="signup.html">Sign up</a></p>
-    <a href="index.html">Go to index</a>
+    <p>if you dont have a account yet then you should <a href="signup.html">sign up</a></p>
+    <a href="index.html">go to index</a>
 
     <script>
-        // Uses the demo auth in auth.js. Swap logIn() for a real server call later.
         document.getElementById("loginform").addEventListener("submit", async function (e) {
             e.preventDefault();
+            var button = document.querySelector("#loginform button");
+            if (button.disabled) return;
+            button.disabled = true;
+            document.getElementById("formerror").textContent = "";
             var result = await logIn(
-                document.getElementById("username").value,
+                document.getElementById("email").value,
                 document.getElementById("password").value
             );
+            button.disabled = false;
             if (!result.ok) {
                 document.getElementById("formerror").textContent = result.error;
                 return;

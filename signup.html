@@ -4,52 +4,59 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="indexstyle.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="auth.js"></script>
     <script src="site.js"></script>
-    <title>Sign up for garcom</title>
+    <title>garcom signup screen</title>
 </head>
 <body>
-    <h1>Sign up for garcom</h1>
+    <h1>sign up for garcom</h1>
 
     <form id="signupform" method="post">
         <p>
-            <label for="username">Username</label><br>
-            <input type="text" id="username" name="username" autocomplete="username" minlength="3" required>
+            <label for="username">username</label><br>
+            <input type="text" id="username" name="username" autocomplete="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" title="3 to 20 letters, numbers or _" required><br>
+            <small>put only 3-20 letters, numbers or underscores</small>
         </p>
         <p>
-            <label for="email">Email</label><br>
-            <input type="email" id="email" name="email" autocomplete="email" required>
+            <label for="email">email</label><br>
+            <input type="email" id="email" name="email" autocomplete="email" required><br>
+            <small>only you get access to ts</small>
         </p>
         <p>
-            <label for="password">Password</label><br>
+            <label for="password">password</label><br>
             <input type="password" id="password" name="password" autocomplete="new-password" minlength="8" required>
         </p>
         <p>
-            <label for="confirm">Confirm password</label><br>
+            <label for="confirm">password over again</label><br>
             <input type="password" id="confirm" name="confirm" autocomplete="new-password" required>
         </p>
         <p id="formerror" role="alert"></p>
-        <button type="submit">Sign up</button>
+        <button type="submit">sign up</button>
     </form>
 
-    <p>Already have an account? <a href="login.html">Log in</a></p>
-    <a href="index.html">Go to index</a>
+    <p>if you already got a account then tou should <a href="login.html">log in</a> instead</p>
+    <a href="index.html">go to index</a>
 
     <script>
-        // Uses the demo auth in auth.js. Swap signUp() for a real server call later.
         document.getElementById("signupform").addEventListener("submit", async function (e) {
             e.preventDefault();
             var error = document.getElementById("formerror");
             var password = document.getElementById("password").value;
             if (password !== document.getElementById("confirm").value) {
-                error.textContent = "Passwords don't match.";
+                error.textContent = "the passwords dont match";
                 return;
             }
+            var button = document.querySelector("#signupform button");
+            if (button.disabled) return;
+            button.disabled = true;
+            error.textContent = "";
             var result = await signUp(
                 document.getElementById("username").value,
                 document.getElementById("email").value,
                 password
             );
+            button.disabled = false;
             if (!result.ok) {
                 error.textContent = result.error;
                 return;

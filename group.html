@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="indexstyle.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth.js"></script>
+    <script src="site.js"></script>
+    <title>gar group</title>
+</head>
+<body>
+    <h1 id="heading">group</h1>
+    <p><a href="index.html">go to index</a></p>
+
+    <p id="notice"></p>
+    <p id="postlink" hidden><a id="postlinka" href="post.html">post here</a></p>
+    <div id="posts"></div>
+
+    <script>
+        (function () {
+            var name = new URLSearchParams(window.location.search).get("name") || "";
+
+            var token = 0;
+
+            async function render() {
+                var mine = ++token;
+                await loadState();
+                var notice = document.getElementById("notice");
+                var posts = document.getElementById("posts");
+                var postLink = document.getElementById("postlink");
+                posts.textContent = "";
+                postLink.hidden = true;
+                notice.textContent = "";
+
+                var me = getCurrentUser();
+                var group = getGroup(name);
+
+                if (STATE && STATE.error) {
+                    notice.textContent = STATE.error;
+                    return;
+                }
+                if (!me || !group) {
+                    document.getElementById("heading").textContent = "Group";
+                    notice.textContent = "";
+                    notice.appendChild(document.createTextNode(
+                        me ? "youre not in that group " : "log in to see the groups youre in "));
+                    var link = document.createElement("a");
+                    link.href = me ? "rooms.html" : "login.html";
+                    link.textContent = me ? "join or create a group" : "log in";
+                    notice.appendChild(link);
+                    return;
+                }
+
+                document.getElementById("heading").textContent = group.name + " (private group)";
+                document.title = 'gargroup "' + group.name + '"';
+                postLink.hidden = false;
+                document.getElementById("postlinka").href = "post.html?to=" + encodeURIComponent(group.name);
+
+                var result = await listPosts({ group: group.name });
+                if (mine !== token) return;
+                posts.textContent = "";
+                if (result.error) {
+                    notice.textContent = result.error;
+                    return;
+                }
+                var list = result.posts;
+                if (!list.length) {
+                    var empty = document.createElement("p");
+                    empty.textContent = "nobody here yet";
+                    posts.appendChild(empty);
+                }
+                list.forEach(function (post) {
+                    posts.appendChild(buildPostElement(post, me, render));
+                });
+            }
+
+            document.addEventListener("garcom:changed", render);
+            document.addEventListener("garcom:flush", render);
+            render();
+        })();
+    </script>
+</body>
+</html>

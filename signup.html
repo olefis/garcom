@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="indexstyle.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="auth.js"></script>
     <script src="site.js"></script>
     <title>Sign up for garcom</title>
@@ -14,11 +15,13 @@
     <form id="signupform" method="post">
         <p>
             <label for="username">Username</label><br>
-            <input type="text" id="username" name="username" autocomplete="username" minlength="3" required>
+            <input type="text" id="username" name="username" autocomplete="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" title="3 to 20 letters, numbers or _" required><br>
+            <small>3 to 20 letters, numbers or _. This is the name others see.</small>
         </p>
         <p>
             <label for="email">Email</label><br>
-            <input type="email" id="email" name="email" autocomplete="email" required>
+            <input type="email" id="email" name="email" autocomplete="email" required><br>
+            <small>Used to log in. Other people can't see it.</small>
         </p>
         <p>
             <label for="password">Password</label><br>
@@ -36,7 +39,7 @@
     <a href="index.html">Go to index</a>
 
     <script>
-        // Uses the demo auth in auth.js. Swap signUp() for a real server call later.
+        // signUp() is in auth.js and talks to Supabase.
         document.getElementById("signupform").addEventListener("submit", async function (e) {
             e.preventDefault();
             var error = document.getElementById("formerror");
@@ -45,11 +48,16 @@
                 error.textContent = "Passwords don't match.";
                 return;
             }
+            var button = document.querySelector("#signupform button");
+            if (button.disabled) return;
+            button.disabled = true;
+            error.textContent = "";
             var result = await signUp(
                 document.getElementById("username").value,
                 document.getElementById("email").value,
                 password
             );
+            button.disabled = false;
             if (!result.ok) {
                 error.textContent = result.error;
                 return;

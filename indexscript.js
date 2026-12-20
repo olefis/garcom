@@ -1,4 +1,3 @@
-// Show either the Log in / Sign up buttons or "Signed in as <name>" + Sign out.
 function renderAuth() {
     var user = getCurrentUser();
     document.getElementById("loggedout").hidden = !!user;
@@ -8,9 +7,11 @@ function renderAuth() {
     }
 }
 
-document.getElementById("signout").addEventListener("click", function () {
-    signOut();
+document.getElementById("signout").addEventListener("click", async function () {
+    await signOut();
     renderAuth();
+    document.dispatchEvent(new Event("garcom:auth"));
 });
 
-renderAuth();
+document.getElementById("loggedout").hidden = true;
+loadState().then(renderAuth);

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="indexstyle.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth.js"></script>
+    <script src="site.js"></script>
+    <title>Groups - garcom</title>
+</head>
+<body>
+    <h1>Join or create a group</h1>
+
+    <p id="needlogin" hidden>
+        You need to be signed in first.
+        <a href="login.html">Log in</a> or <a href="signup.html">Sign up</a>.
+    </p>
+
+    <form id="roomform" hidden>
+        <p>
+            <label for="roomname">Group name</label><br>
+            <input type="text" id="roomname" maxlength="30" autocomplete="off" required>
+        </p>
+        <p>
+            <label for="roompassword">Password</label><br>
+            <input type="password" id="roompassword" autocomplete="off" required>
+        </p>
+        <button type="button" id="joinbtn" class="wide">Join room</button>
+        <button type="button" id="createbtn" class="wide">Create room</button>
+    </form>
+
+    <p><a href="index.html">Go to index</a></p>
+
+    <script>
+        (async function () {
+            await loadState();
+            var me = getCurrentUser();
+            var form = document.getElementById("roomform");
+            if (!me) {
+                document.getElementById("needlogin").hidden = false;
+                if (STATE && STATE.error) document.getElementById("needlogin").textContent = STATE.error;
+                return;
+            }
+            form.hidden = false;
+            var busy = false;
+
+            // Join and Create share the same form; `action` is joinGroup or createGroup.
+            async function submit(action) {
+                if (busy || !form.reportValidity()) return;
+                busy = true; // stops a double click from running twice
+                var result = await action(
+                    document.getElementById("roomname").value,
+                    document.getElementById("roompassword").value
+                );
+                busy = false;
+                if (!result.ok) {
+                    alert(result.error);
+                    return;
+                }
+                window.location.href = "group.html?name=" + encodeURIComponent(result.name);
+            }
+
+            document.getElementById("joinbtn").addEventListener("click", function () { submit(joinGroup); });
+            document.getElementById("createbtn").addEventListener("click", function () { submit(createGroup); });
+            // pressing Enter in a field does nothing, so nobody joins or creates by accident
+            form.addEventListener("submit", function (e) { e.preventDefault(); });
+        })();
+    </script>
+</body>
+</html>

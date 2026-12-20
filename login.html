@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="indexstyle.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="auth.js"></script>
     <script src="site.js"></script>
     <title>Log in to garcom</title>
@@ -13,8 +14,8 @@
 
     <form id="loginform" method="post">
         <p>
-            <label for="username">Username</label><br>
-            <input type="text" id="username" name="username" autocomplete="username" required>
+            <label for="email">Email</label><br>
+            <input type="email" id="email" name="email" autocomplete="email" required>
         </p>
         <p>
             <label for="password">Password</label><br>
@@ -28,13 +29,18 @@
     <a href="index.html">Go to index</a>
 
     <script>
-        // Uses the demo auth in auth.js. Swap logIn() for a real server call later.
+        // logIn() is in auth.js and talks to Supabase.
         document.getElementById("loginform").addEventListener("submit", async function (e) {
             e.preventDefault();
+            var button = document.querySelector("#loginform button");
+            if (button.disabled) return;
+            button.disabled = true;
+            document.getElementById("formerror").textContent = "";
             var result = await logIn(
-                document.getElementById("username").value,
+                document.getElementById("email").value,
                 document.getElementById("password").value
             );
+            button.disabled = false;
             if (!result.ok) {
                 document.getElementById("formerror").textContent = result.error;
                 return;
